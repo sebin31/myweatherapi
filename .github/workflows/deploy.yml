@@ -1,0 +1,80 @@
+name: Build & Deploy to EC2
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      # ── 1. Checkout code ──────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Set up .NET 8 ──────────────────────────────────────────────────
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # ── 3. Restore dependencies ───────────────────────────────────────────
+      - name: Restore dependencies
+        run: dotnet restore MyWeatherApi/MyWeatherApi.csproj
+
+      # ── 4. Build ──────────────────────────────────────────────────────────
+      - name: Build
+        run: dotnet build MyWeatherApi/MyWeatherApi.csproj --configuration Release --no-restore
+
+      # ── 5. Publish (self-contained linux-x64 binary) ──────────────────────
+      - name: Publish
+        run: |
+          dotnet publish MyWeatherApi/MyWeatherApi.csproj \
+            --configuration Release \
+            --runtime linux-x64 \
+            --self-contained false \
+            --output ./publish
+
+      # ── 6. Package the published output ───────────────────────────────────
+      - name: Create deployment archive
+        run: tar -czf myweatherapi.tar.gz -C ./publish .
+
+      # ── 7. Copy archive to EC2 via SCP ────────────────────────────────────
+      - name: Copy archive to EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: myweatherapi.tar.gz
+          target: /tmp/
+
+      # ── 8. SSH into EC2 and deploy ────────────────────────────────────────
+      - name: Deploy on EC2
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            # Stop the existing service (ignore error if not yet running)
+            sudo systemctl stop myweatherapi || true
+
+            # Clear old deployment and extract new one
+            sudo rm -rf /var/www/myweatherapi
+            sudo mkdir -p /var/www/myweatherapi
+            sudo tar -xzf /tmp/myweatherapi.tar.gz -C /var/www/myweatherapi
+            sudo chown -R ubuntu:ubuntu /var/www/myweatherapi
+
+            # Reload systemd and start the service
+            sudo systemctl daemon-reload
+            sudo systemctl enable myweatherapi
+            sudo systemctl start myweatherapi
+
+            # Give it a moment, then verify
+            sleep 3
+            sudo systemctl status myweatherapi --no-pager
+
+            echo "✅ Deployment complete"

@@ -1,0 +1,19 @@
+[Unit]
+Description=MyWeatherApi .NET Web API
+After=network.target
+
+[Service]
+WorkingDirectory=/var/www/myweatherapi
+ExecStart=/usr/bin/dotnet /var/www/myweatherapi/MyWeatherApi.dll
+Restart=always
+RestartSec=10
+KillSignal=SIGINT
+SyslogIdentifier=myweatherapi
+User=ubuntu
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_PRINT_TELEMETRY_MESSAGE=false
+# Binds to localhost only — Nginx acts as the public-facing reverse proxy
+Environment=ASPNETCORE_URLS=http://localhost:5000
+
+[Install]
+WantedBy=multi-user.target
