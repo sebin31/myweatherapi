@@ -1,0 +1,11 @@
+﻿**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+.git/
+.github/
+*.md
+*.service
+nginx-*.conf
+ec2-setup.sh
+MyWeatherAPI.csproj
